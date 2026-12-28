@@ -16,6 +16,7 @@ button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid #5ab0ff;outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}
 .row>.grow{flex:1;min-width:0}
+.row>b.genre{font-size:1rem;width:5rem;text-align:left}
 .row>b{min-width:2.5ch;text-align:center;font-size:1.5rem}
 #play{display:block;width:200px;height:200px;border-radius:50%;margin:28px auto;font-size:2rem}
 #answer{text-align:center;min-height:3em;font-size:1.3rem}
@@ -32,6 +33,8 @@ a{color:#fff}
 
 <section id="game" hidden>
   <div class="row"><input id="list" class="grow" placeholder="Paste a Spotify playlist link"><button id="load">Load songs</button></div>
+  <p>Pick rounds (none checked means every song):</p>
+  <div id="filters"></div>
   <div id="count"></div>
   <button id="play">Play</button>
   <div class="row">
@@ -94,6 +97,36 @@ async function api(path, options = {}) {
 }
 
 // Songs
+const LISTS = {
+"Pop":["Baby One More Time|I Want It That Way|Wannabe|Vogue|Genie in a Bottle|MMMBop|Torn|Believe|Bye Bye Bye|Livin' la Vida Loca","Toxic|Since U Been Gone|Poker Face|SexyBack|Hips Don't Lie|Umbrella|I Gotta Feeling|Complicated|Hot n Cold|Party in the U.S.A.","Uptown Funk|Shape of You|Call Me Maybe|Shake It Off|Rolling in the Deep|Firework|What Makes You Beautiful|Sorry|Happy|Havana","Blinding Lights|Levitating|As It Was|Flowers|Anti-Hero|drivers license|Espresso|Good Luck, Babe!|Stay|APT."],
+"Hip-hop":["Juicy|California Love|Nuthin' but a G Thang|Gin and Juice|U Can't Touch This|Jump Around|C.R.E.A.M.|Doo Wop|Gettin' Jiggy wit It|My Name Is","Lose Yourself|In da Club|Hey Ya!|Gold Digger|Hot in Herre|Drop It Like It's Hot|Get Ur Freak On|99 Problems|A Milli|Crank That","HUMBLE.|SICKO MODE|God's Plan|Old Town Road|Super Bass|Bodak Yellow|Thrift Shop|Black Beatles|Mask Off|No Role Modelz","WAP|Savage|ROCKSTAR|INDUSTRY BABY|First Class|Super Freaky Girl|Paint the Town Red|Not Like Us|Lovin on Me|FE!N"],
+"R&B":["No Scrubs|Say My Name|End of the Road|Vision of Love|I Will Always Love You|This Is How We Do It|No Diggity|Are You That Somebody?|Poison|Pony","Crazy in Love|Yeah!|We Belong Together|If I Ain't Got You|Ignition|1, 2 Step|So Sick|Family Affair|Forever|No One","Thinkin Bout You|Adorn|Drunk in Love|Climax|The Hills|Location|Love on the Brain|Boo'd Up|Best Part|Good Days","Leave the Door Open|Snooze|Kill Bill|Peaches|CUFF IT|Water|On My Mama|ICU|Damage|Come Through"],
+"EDM":["Sandstorm|Better Off Alone|Blue|What Is Love|Around the World|Insomnia|Children|Rhythm Is a Dancer|Show Me Love|Praise You","One More Time|Call On Me|Satisfaction|Hey Boy Hey Girl|Destination Calabria|Put Your Hands Up for Detroit|Infinity 2008|Sexy Bitch|Evacuate the Dancefloor|Day 'n' Nite","Levels|Wake Me Up|Titanium|Animals|Clarity|Lean On|Turn Down for What|Closer|Don't You Worry Child|Summer","Head & Heart|Cold Heart|I'm Good|Miracle|Where You Are|Piece of Your Heart|Rumble|Do It to It|Delilah|Prada"],
+"Rock":["Smells Like Teen Spirit|Wonderwall|Enter Sandman|Creep|Zombie|Under the Bridge|Alive|Basket Case|Semi-Charmed Life|All the Small Things","Seven Nation Army|Mr. Brightside|In the End|Bring Me to Life|How You Remind Me|Last Resort|Sugar, We're Goin Down|Use Somebody|Misery Business|American Idiot","Radioactive|Pumped Up Kicks|Do I Wanna Know?|Lonely Boy|Stressed Out|Take Me to Church|Somebody That I Used to Know|High Hopes|Feel It Still|Believer","good 4 u|Beggin'|Heat Waves|my ex's best friend|Chaise Longue|The Emptiness Machine|Too Sweet|Beautiful Things|Enemy|The Death of Peace of Mind"],
+"Country":["Friends in Low Places|Man! I Feel Like a Woman!|Chattahoochee|Achy Breaky Heart|Wide Open Spaces|This Kiss|Amazed|Boot Scootin' Boogie|Strawberry Wine|How Do I Live","Before He Cheats|Love Story|Live Like You Were Dying|Life Is a Highway|Chicken Fried|Need You Now|Jesus, Take the Wheel|Redneck Woman|Toes|Courtesy of the Red, White and Blue","Cruise|Wagon Wheel|Tennessee Whiskey|Body Like a Back Road|Meant to Be|The House That Built Me|Die a Happy Man|Follow Your Arrow|Beautiful Crazy|Speechless","Fast Car|Last Night|A Bar Song|I Remember Everything|Something in the Orange|Wasted on You|TEXAS HOLD 'EM|Austin|I Had Some Help|Fancy Like"],
+"K-pop":["","Gee|Sorry, Sorry|Nobody|Lies|Haru Haru|Mirotic|Fire|No. 1|Abracadabra|Ring Ding Dong|Bo Peep Bo Peep|U-Go-Girl|It's Raining","Gangnam Style|Boy With Luv|DNA|DDU-DU DDU-DU|Fantastic Baby|I Am the Best|Growl|TT|Love Scenario|Red Flavor|Bang Bang Bang|Cheer Up|Ko Ko Bop","Dynamite|Butter|How You Like That|Pink Venom|Super Shy|Hype Boy|Cupid|Seven|Magnetic|Golden|LOVE DIVE|Next Level|Supernova|God's Menu"]
+};
+const key = t => t.replace(/\(.*?\)|\[.*?\]| - .*/g, "").normalize("NFD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const tags = {};
+for (const [genre, decades] of Object.entries(LISTS)) decades.forEach((list, i) => list && list.split("|").forEach(t => tags[key(t)] = genre + i));
+let pool = [];
+for (const [genre, decades] of Object.entries(LISTS)) {
+  const row = document.createElement("div"); row.className = "row";
+  row.append(Object.assign(document.createElement("b"), { textContent: genre, className: "genre" }));
+  decades.forEach((list, i) => {
+    if (!list) return;
+    const label = document.createElement("label");
+    label.append(Object.assign(document.createElement("input"), { type: "checkbox", value: genre + i, onchange: () => { applyFilter(); if (songs.length) nextSong(); } }), ` ${1990 + i * 10}s`);
+    row.append(label);
+  });
+  $("filters").append(row);
+}
+function applyFilter() {
+  const picked = [...document.querySelectorAll("#filters input:checked")].map(x => x.value);
+  pool = picked.length ? songs.filter(s => picked.includes(tags[key(s.name)])) : songs;
+  queue = [];
+}
+
 $("load").onclick = async () => {
   try {
     const id = $("list").value.match(/playlist[\/:]([A-Za-z0-9]+)/)?.[1];
@@ -105,19 +138,21 @@ $("load").onclick = async () => {
       offset += 50;
     } while (page.next);
     store("list", $("list").value);
-    songs = all; queue = [];
+    songs = all; applyFilter();
     nextSong(); say("");
   } catch (e) { say(e.message); }
 };
 
 function nextSong() {
   stop();
-  if (!songs.length) return say("Load a playlist with songs first.");
-  if (!queue.length) queue = songs.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  song = null;
+  if (!pool.length) { $("count").textContent = "0 songs"; return say(songs.length ? "No songs match those boxes." : "Load a playlist with songs first."); }
+  say("");
+  if (!queue.length) queue = pool.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   song = queue.pop();
   $("start").value = starts[song.id] ?? Math.round(song.duration_ms * 0.3 / 1000);
   $("answer").textContent = "";
-  $("count").textContent = `Song ${songs.length - queue.length} of ${songs.length}`;
+  $("count").textContent = `Song ${pool.length - queue.length} of ${pool.length}`;
 }
 function stop() {
   clearTimeout(timer); timer = null; armed = false;
