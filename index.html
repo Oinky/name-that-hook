@@ -3,25 +3,34 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Name that hook</title>
 <style>
-:root{color-scheme:dark}
+:root{color-scheme:dark;--card:#0e0e10;--line:#26262b;--dim:#a1a1aa;--accent:#7c9cff}
 *{box-sizing:border-box}
 body{margin:0;background:#000;color:#fff;font:16px/1.5 Aptos,"Helvetica Neue",Helvetica,Arial,sans-serif}
-main{max-width:640px;margin:auto;padding:24px}
-h1{font-size:2.5rem;letter-spacing:-.02em;margin:0 0 20px}
-h2{margin-top:36px;padding-top:20px;border-top:1px solid #333}
-input,select,button{font:inherit;color:#fff;background:#000;border:1px solid #555;border-radius:10px;padding:9px 14px}
-button{background:#fff;border-color:#fff;color:#000;font-weight:600;cursor:pointer}
-button.quiet{background:#000;color:#fff;border-color:#555}
-button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:2px solid #5ab0ff;outline-offset:2px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}
+main{max-width:680px;margin:auto;padding:32px 16px}
+h1{font-size:clamp(2rem,7vw,3rem);letter-spacing:-.04em;margin:0 0 24px;text-align:center}
+h2{margin:0 0 8px;font-size:1.2rem}
+.card,#setup{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:16px}
+input,select,button{font:inherit;color:#fff;background:#000;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+button{background:#fff;border-color:#fff;color:#000;font-weight:600;border-radius:99px;padding:10px 20px;cursor:pointer;transition:transform .1s,opacity .1s}
+button:hover:enabled{opacity:.85}
+button:active:enabled{transform:scale(.97)}
+button.quiet{background:transparent;color:#fff;border-color:#3f3f46}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible,label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
 .row>.grow{flex:1;min-width:0}
-.row>b.genre{font-size:1rem;width:5rem;text-align:left}
-.row>b{min-width:2.5ch;text-align:center;font-size:1.5rem}
-#play{display:block;width:200px;height:200px;border-radius:50%;margin:28px auto;font-size:2rem}
-#answer{text-align:center;min-height:3em;font-size:1.3rem}
+.row>b{min-width:2.5ch;text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums}
+.row>b.genre{font-size:.95rem;width:5rem;text-align:left}
+#filters label{border:1px solid #3f3f46;border-radius:99px;padding:4px 12px;font-size:.9rem;cursor:pointer}
+#filters input{position:absolute;opacity:0;width:1px;height:1px}
+#filters label:has(:checked){background:var(--accent);border-color:var(--accent);color:#000;font-weight:600}
+#play{display:block;width:180px;height:180px;margin:20px auto;font-size:1.8rem;box-shadow:0 0 0 10px #ffffff14,0 0 60px #7c9cff55}
+#count,#hook,#ready,#game p{color:var(--dim);font-size:.9rem;text-align:center;margin:4px 0}
+#answer{text-align:center;min-height:3em;font-size:1.5rem;font-weight:700;padding-top:12px}
+.center{justify-content:center}
+#msg{text-align:center;color:var(--dim)}
 [hidden]{display:none!important}
-a{color:#fff}
+a{color:var(--accent)}
 </style>
 <main>
 <h1>Name that hook</h1>
@@ -32,22 +41,30 @@ a{color:#fff}
 </section>
 
 <section id="game" hidden>
+  <div class="card">
   <div class="row"><input id="list" class="grow" placeholder="Paste a Spotify playlist link"><button id="load">Load songs</button></div>
   <p>Pick rounds (none checked means every song):</p>
   <div id="filters"></div>
+  </div>
+  <div class="card">
   <div id="count"></div>
   <button id="play">Play</button>
-  <div class="row" style="justify-content:center"><button class="quiet" id="pause" disabled>Pause</button></div>
-  <div class="row">
+  <div class="row center"><button class="quiet" id="pause" disabled>Pause</button></div>
+  <div class="row center">
     <label>Clip <select id="len"><option value="5">5 sec</option><option value="10">10 sec</option><option value="15">15 sec</option></select></label>
     <label>Starts at second <input id="start" type="number" min="0" style="width:90px"></label>
     <button class="quiet" id="save">Save start for this song</button>
   </div>
+  <div id="hook"></div>
+  <div id="ready"></div>
   <div id="answer"></div>
-  <div class="row"><button class="quiet" id="reveal">Reveal answer</button><button id="next">Next song</button></div>
+  <div class="row center"><button class="quiet" id="reveal">Reveal answer</button><button id="next">Next song</button></div>
+  </div>
+  <div class="card">
   <h2>Scores</h2>
   <div id="teams"></div>
   <div class="row"><button class="quiet" id="add">Add team</button><button class="quiet" id="reset">Reset scores</button></div>
+</div>
 </section>
 <p id="msg" role="status"></p>
 </main>
@@ -144,6 +161,58 @@ $("load").onclick = async () => {
   } catch (e) { say(e.message); }
 };
 
+// Hook estimate: the start of the most repeated pair of lyric lines
+function findHook(lrc) {
+  const lines = [...lrc.matchAll(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/gm)]
+    .map(m => ({ at: m[1] * 60 + +m[2], text: m[3].toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") }))
+    .filter(l => l.text.length > 3);
+  const times = {};
+  lines.forEach(l => times[l.text] = (times[l.text] || 0) + 1);
+  let best = null, top = 0;
+  for (let i = 0; i < lines.length - 1; i++) {
+    const a = times[lines[i].text], b = times[lines[i + 1].text];
+    if (a > 1 && b > 1 && a + b > top) { top = a + b; best = lines[i].at; }
+  }
+  return best === null ? null : Math.max(0, Math.floor(best - 0.5));
+}
+// Look up hooks in the background so Play never waits
+const hooks = store("hooks") || {};  // seconds, or null for no chorus found
+const tried = new Set();
+let preparing = false, played = false;
+async function lookup(s) {
+  const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: s.name.split(" - ")[0], artist_name: s.artists[0].name }), { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error();
+  // Only trust timings from a recording of nearly the same length
+  const hit = (await r.json()).find(x => x.syncedLyrics && Math.abs(x.duration - s.duration_ms / 1000) <= 3);
+  hooks[s.id] = hit ? findHook(hit.syncedLyrics) : null;
+  store("hooks", hooks);
+}
+function showStart() {
+  const saved = starts[song.id], hook = hooks[song.id];
+  $("start").value = saved ?? hook ?? Math.round(song.duration_ms * 0.3 / 1000);
+  $("hook").textContent = saved !== undefined ? "Using your saved start time."
+    : hook != null ? "Start time is a chorus estimate from the lyrics."
+    : "Starting 30% of the way in.";
+}
+async function prepare() {
+  if (preparing) return;
+  preparing = true;
+  const needs = s => s && !(s.id in hooks) && !(s.id in starts) && !tried.has(s.id);
+  let s;
+  // Current song first, then the ones coming up, then everything else
+  while ((s = [song, ...[...queue].reverse(), ...songs].find(needs))) {
+    tried.add(s.id);
+    try {
+      await lookup(s);
+      if (s === song && !played) showStart();
+    } catch {}
+    const waiting = songs.filter(needs).length;
+    $("ready").textContent = waiting ? `Preparing start times: ${waiting} songs left` : "Start times are ready.";
+    await new Promise(done => setTimeout(done, 250));
+  }
+  preparing = false;
+}
+
 function nextSong() {
   stop();
   song = null;
@@ -151,8 +220,10 @@ function nextSong() {
   say("");
   if (!queue.length) queue = pool.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   song = queue.pop();
-  $("start").value = starts[song.id] ?? Math.round(song.duration_ms * 0.3 / 1000);
+  played = false;
   $("answer").textContent = "";
+  showStart();
+  prepare();
   $("count").textContent = `Song ${pool.length - queue.length} of ${pool.length}`;
 }
 function stop() {
@@ -177,10 +248,11 @@ $("play").onclick = async () => {
   stop(); player.activateElement(); armed = true; $("play").textContent = "…";
   left = $("len").value * 1000;
   try {
+    played = true;
     await api("/me/player/play?device_id=" + device, { method: "PUT", body: JSON.stringify({ uris: [song.uri], position_ms: Math.max(0, $("start").value * 1000) }) });
   } catch (e) { stop(); say(e.message); }
 };
-$("save").onclick = () => { if (song) { starts[song.id] = +$("start").value; store("starts", starts); say("Start time saved."); } };
+$("save").onclick = () => { if (song) { starts[song.id] = +$("start").value; store("starts", starts); $("hook").textContent = "Using your saved start time."; say("Start time saved."); } };
 $("reveal").onclick = () => { if (song) $("answer").textContent = song.name + " by " + song.artists.map(a => a.name).join(", "); };
 
 // Teams
