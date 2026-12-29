@@ -83,7 +83,7 @@ kbd{font-family:inherit;font-weight:600;font-size:.9em;line-height:1.4;color:#ff
 </section>
 
 <section id="game" hidden>
-  <div class="tools"><button class="quiet" id="clean">Hide setup</button><button class="quiet" id="full">Full screen</button><span class="keys"><span><kbd>Space</kbd>Play / pause</span><span><kbd>R</kbd>Reveal</span><span><kbd>N</kbd>Next</span><span><kbd>E</kbd>+5 sec</span></span></div>
+  <div class="tools"><button class="quiet" id="clean">Hide setup</button><button class="quiet" id="full">Full screen</button><span class="keys"><span><kbd>Space</kbd>Play / pause</span><span><kbd>R</kbd>Reveal</span><span><kbd>P</kbd>Previous</span><span><kbd>N</kbd>Next</span><span><kbd>E</kbd>+5 sec</span></span></div>
   <div class="card setup">
   <div class="row"><input id="list" class="grow" placeholder="Paste a Spotify playlist link"><button id="load">Load songs</button></div>
   <p>Pick rounds (none checked means every song):</p>
@@ -102,7 +102,7 @@ kbd{font-family:inherit;font-weight:600;font-size:.9em;line-height:1.4;color:#ff
   </div>
   <div id="hook"></div>
   <div id="ready"></div>
-  <div class="row center"><button class="quiet" id="reveal">Reveal answer</button><button id="next">Next song</button><button class="quiet" id="drop">Skip and remove</button></div>
+  <div class="row center"><button class="quiet" id="reveal">Reveal answer</button><button class="quiet" id="prev">Previous song</button><button id="next">Next song</button><button class="quiet" id="drop">Skip and remove</button></div>
   </div>
   <div class="card">
   <h2>Scores</h2>
@@ -180,7 +180,7 @@ for (const [genre, decades] of Object.entries(LISTS)) {
   decades.forEach((list, i) => {
     if (!list) return;
     const label = document.createElement("label");
-    label.append(Object.assign(document.createElement("input"), { type: "checkbox", value: genre + i, onchange: () => { applyFilter(); if (songs.length) nextSong(); } }), ` ${1990 + i * 10}s`);
+    label.append(Object.assign(document.createElement("input"), { type: "checkbox", value: genre + i, onchange: () => { back = []; song = null; applyFilter(); if (songs.length) nextSong(); } }), ` ${1990 + i * 10}s`);
     row.append(label);
   });
   $("filters").append(row);
@@ -202,7 +202,7 @@ $("load").onclick = async () => {
       offset += 50;
     } while (page.next);
     store("list", $("list").value);
-    songs = all; applyFilter();
+    songs = all; back = []; song = null; applyFilter();
     nextSong(); say("");
   } catch (e) { say(e.message); }
 };
@@ -261,7 +261,9 @@ async function prepare() {
 
 const used = new Set(store("used") || []), removed = new Set(store("removed") || []);
 let heard = false, total = 0;
+let back = [];  // songs already shown, for Previous
 function nextSong() {
+  if (song) back.push([song, $("count").textContent]);
   stop(); song = null; heard = false;
   $("answer").replaceChildren(); $("cover").textContent = "♪"; $("hook").textContent = ""; bar(1);
   if (!pool.length) { $("count").textContent = "0 songs"; return say(songs.length ? "No songs match those boxes." : "Load a playlist with songs first."); }
@@ -273,6 +275,17 @@ function nextSong() {
   showStart(); prepare();
   $("count").textContent = `Song ${pool.length - fresh.length + 1} of ${pool.length}`;
 }
+$("prev").onclick = () => {
+  if (!back.length) return say("There's no previous song.");
+  if (song) queue.push(song);  // Next will bring this one back
+  stop(); heard = false; played = false;
+  const [last, label] = back.pop();
+  song = last;
+  if (removed.delete(song.id)) store("removed", [...removed]);
+  $("answer").replaceChildren(); $("cover").textContent = "♪"; bar(1); say("");
+  $("count").textContent = label;
+  showStart(); prepare();
+};
 // Countdown bar: fill is the share of the clip left; ms animates it to empty
 function bar(fill, ms = 0) {
   const b = $("bar").firstElementChild;
@@ -335,7 +348,7 @@ $("more").onclick = () => {
   } else { left = total = 5000; armed = true; bar(1); player.activateElement(); player.resume(); }
 };
 $("drop").onclick = () => { if (song) { removed.add(song.id); store("removed", [...removed]); nextSong(); } };
-$("fresh").onclick = () => { used.clear(); removed.clear(); store("used", []); store("removed", []); queue = []; if (songs.length) nextSong(); };
+$("fresh").onclick = () => { used.clear(); removed.clear(); store("used", []); store("removed", []); queue = []; back = []; song = null; if (songs.length) nextSong(); };
 
 // TV controls
 $("clean").onclick = () => $("clean").textContent = $("game").classList.toggle("clean") ? "Show setup" : "Hide setup";
@@ -348,6 +361,7 @@ document.addEventListener("keydown", e => {
   if (k === " ") { e.preventDefault(); ($("pause").disabled ? $("play") : $("pause")).click(); }
   if (k === "r") $("reveal").click();
   if (k === "n") $("next").click();
+  if (k === "p") $("prev").click();
   if (k === "e") $("more").click();
 });
 
