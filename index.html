@@ -31,25 +31,43 @@ button:disabled{opacity:.35;cursor:default}
 #msg{text-align:center;color:var(--dim)}
 [hidden]{display:none!important}
 a{color:var(--accent)}
-/* PC on a TV */
+/* Fixed cover slot, so revealing never moves anything */
+.stage{display:flex;align-items:center;justify-content:center;gap:6%;margin:8px 0}
+#cover{width:min(280px,55%);aspect-ratio:1;flex:none;display:grid;place-items:center;border:2px dashed var(--line);border-radius:14px;color:#3f3f46;font-size:4em;overflow:hidden}
+#cover img{width:100%;height:100%;object-fit:cover}
+#play{width:110px;height:110px;margin:0;flex:none;font-size:1.3em}
+#answer{height:4.2em;overflow:hidden;line-height:1.3;padding:0;margin-top:4px}
+#answer{overflow-wrap:anywhere;text-wrap:balance}
+#answer small{font-size:.75em}
+#bar{height:12px;margin:6px 0}
+#hook,#ready{min-height:1.5em}
+#msg{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);margin:0;padding:4px 16px;background:#18181b;border-radius:99px;width:max-content;max-width:94vw}
+#msg:empty{display:none}
+/* PC on a TV: player and scores fill one screen; setup sits below */
 @media (min-width:1000px){
-  body{font-size:clamp(17px,1.25vw,30px)}
-  main{max-width:96vw;padding:2vh 0}
-  h1{margin-bottom:2vh;font-size:2.4em}
-  #game{display:grid;grid-template-columns:3fr 2fr;gap:1em;align-items:start}
-  #game>.card{margin:0}
-  #game>.setup,#game>.tools{grid-column:1/-1}
+  body{font-size:min(1.15vw,2vh)}
+  main{max-width:97vw;padding:1vh 0}
+  h1{font-size:1.8em;margin:0 0 .5vh;line-height:1.2}
   #setup{max-width:700px;margin:auto}
-  #play{width:min(34vh,22vw);height:min(34vh,22vw);font-size:2em}
-  #answer{font-size:2.2em;line-height:1.2}
-  #teams .row{font-size:1.2em}
-  #teams b{font-size:2em;min-width:3ch}
+  #game{display:grid;grid-template-columns:3fr 2fr;gap:1vh 1em;align-items:stretch}
+  #game>.card{margin:0;padding:1.4vh 1em}
+  #game>.tools{grid-column:1/-1}
+  #game>.setup{grid-column:1/-1;order:3;margin-top:4vh}
+  .tools button,#game button.quiet,#next{padding:.35em .9em}
+  input,select{padding:.3em .6em}
+  #game .row{margin:.7vh 0}
+  .stage{margin:.5vh 0}
+  #cover{width:36vh}
+  #play{width:17vh;height:17vh;font-size:1.6em}
+  #answer{font-size:1.5em}
+  #teams .row{flex-wrap:nowrap}
+  #teams button{padding:.25em .7em}
+  #teams b{font-size:1.8em;min-width:2.5ch}
 }
 #game.clean>.setup{display:none}
 .tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;color:var(--dim);font-size:.85em}
 #bar{height:18px;background:#26262b;border-radius:99px;overflow:hidden;margin:12px 0}
 #bar i{display:block;height:100%;width:100%;background:var(--accent)}
-#answer img{display:block;width:min(36vh,70%);margin:0 auto 12px;border-radius:14px}
 #answer small{display:block;color:var(--dim);font-weight:400}
 dialog{background:var(--card);color:#fff;border:1px solid var(--line);border-radius:20px;padding:32px;min-width:min(600px,90vw);text-align:center;font-size:1.6em}
 dialog::backdrop{background:#000d}
@@ -72,7 +90,8 @@ dialog .win{color:var(--accent);font-weight:700;font-size:1.5em}
   </div>
   <div class="card">
   <div id="count"></div>
-  <button id="play">Play</button>
+  <div class="stage"><div id="cover">♪</div><button id="play">Play</button></div>
+  <div id="answer"></div>
   <div id="bar"><i></i></div>
   <div class="row center"><button class="quiet" id="pause" disabled>Pause</button><button class="quiet" id="more">+5 seconds</button></div>
   <div class="row center">
@@ -82,7 +101,6 @@ dialog .win{color:var(--accent);font-weight:700;font-size:1.5em}
   </div>
   <div id="hook"></div>
   <div id="ready"></div>
-  <div id="answer"></div>
   <div class="row center"><button class="quiet" id="reveal">Reveal answer</button><button id="next">Next song</button><button class="quiet" id="drop">Skip and remove</button></div>
   </div>
   <div class="card">
@@ -243,7 +261,7 @@ const used = new Set(store("used") || []), removed = new Set(store("removed") ||
 let heard = false, total = 0;
 function nextSong() {
   stop(); song = null; heard = false;
-  $("answer").replaceChildren(); $("hook").textContent = ""; bar(1);
+  $("answer").replaceChildren(); $("cover").textContent = "♪"; $("hook").textContent = ""; bar(1);
   if (!pool.length) { $("count").textContent = "0 songs"; return say(songs.length ? "No songs match those boxes." : "Load a playlist with songs first."); }
   const fresh = pool.filter(s => !used.has(s.id) && !removed.has(s.id));
   if (!fresh.length) { $("count").textContent = "No songs left"; return say("Every song here has been used. Press Start songs over."); }
@@ -290,9 +308,21 @@ $("reveal").onclick = () => {
   if (!song) return;
   const el = (tag, props) => Object.assign(document.createElement(tag), props);
   const art = song.album?.images?.[0]?.url;
-  $("answer").replaceChildren(...(art ? [el("img", { src: art, alt: "Album cover" })] : []),
-    el("div", { textContent: song.name }), el("small", { textContent: song.artists.map(a => a.name).join(", ") }));
+  $("cover").replaceChildren(art ? el("img", { src: art, alt: "Album cover" }) : "♪");
+  const text = el("div", {});
+  text.append(el("div", { textContent: song.name }), el("small", { textContent: song.artists.map(a => a.name).join(", ") }));
+  $("answer").replaceChildren(text);
+  fitAnswer();
 };
+// Shrink long titles and artist lists until all of it fits the fixed space
+function fitAnswer() {
+  const box = $("answer"), text = box.firstElementChild;
+  if (!text) return;
+  let size = 100;
+  text.style.fontSize = "100%";
+  while (box.scrollHeight > box.clientHeight && size > 30) text.style.fontSize = (size -= 5) + "%";
+}
+addEventListener("resize", fitAnswer);
 $("more").onclick = () => {
   if (!heard) return say("Play the clip first.");
   if ($("pause").textContent === "Resume") { left += 5000; total += 5000; $("pause").click(); }
