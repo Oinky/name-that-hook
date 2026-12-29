@@ -31,6 +31,22 @@ button:disabled{opacity:.35;cursor:default}
 #msg{text-align:center;color:var(--dim)}
 [hidden]{display:none!important}
 a{color:var(--accent)}
+/* PC on a TV */
+@media (min-width:1000px){
+  body{font-size:clamp(17px,1.25vw,30px)}
+  main{max-width:96vw;padding:2vh 0}
+  h1{margin-bottom:2vh;font-size:2.4em}
+  #game{display:grid;grid-template-columns:3fr 2fr;gap:1em;align-items:start}
+  #game>.card{margin:0}
+  #game>.setup,#game>.tools{grid-column:1/-1}
+  #setup{max-width:700px;margin:auto}
+  #play{width:min(34vh,22vw);height:min(34vh,22vw);font-size:2em}
+  #answer{font-size:2.2em;line-height:1.2}
+  #teams .row{font-size:1.2em}
+  #teams b{font-size:2em;min-width:3ch}
+}
+#game.clean>.setup{display:none}
+.tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;color:var(--dim);font-size:.85em}
 </style>
 <main>
 <h1>Name that hook</h1>
@@ -41,7 +57,8 @@ a{color:var(--accent)}
 </section>
 
 <section id="game" hidden>
-  <div class="card">
+  <div class="tools"><button class="quiet" id="clean">Hide setup</button><button class="quiet" id="full">Full screen</button><span>Space: play or pause · R: reveal · N: next</span></div>
+  <div class="card setup">
   <div class="row"><input id="list" class="grow" placeholder="Paste a Spotify playlist link"><button id="load">Load songs</button></div>
   <p>Pick rounds (none checked means every song):</p>
   <div id="filters"></div>
@@ -254,6 +271,19 @@ $("play").onclick = async () => {
 };
 $("save").onclick = () => { if (song) { starts[song.id] = +$("start").value; store("starts", starts); $("hook").textContent = "Using your saved start time."; say("Start time saved."); } };
 $("reveal").onclick = () => { if (song) $("answer").textContent = song.name + " by " + song.artists.map(a => a.name).join(", "); };
+
+// TV controls
+$("clean").onclick = () => $("clean").textContent = $("game").classList.toggle("clean") ? "Show setup" : "Hide setup";
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+// Clicked buttons drop focus, so Space keeps meaning play or pause
+document.addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
+document.addEventListener("keydown", e => {
+  if ($("game").hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,select,button")) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); ($("pause").disabled ? $("play") : $("pause")).click(); }
+  if (k === "r") $("reveal").click();
+  if (k === "n") $("next").click();
+});
 
 // Teams
 function draw() {
