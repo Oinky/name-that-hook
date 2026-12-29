@@ -70,6 +70,9 @@ dialog{background:var(--card);color:#fff;border:1px solid var(--line);border-rad
 dialog::backdrop{background:#000d}
 dialog .win{color:var(--accent);font-weight:700;font-size:1.5em}
 #play{min-width:7em}
+.keys{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 1.2em;margin-left:.6em;padding:.25em 1em;background:var(--card);border:1px solid var(--line);border-radius:99px}
+.keys>span{display:flex;align-items:center;gap:.5em;white-space:nowrap}
+kbd{font-family:inherit;font-weight:600;font-size:.9em;line-height:1.4;color:#fff;min-width:1.9em;text-align:center;padding:0 .5em;border:1px solid #3f3f46;border-bottom-width:3px;border-radius:6px}
 </style>
 <main>
 <h1>Name That Song</h1>
@@ -80,7 +83,7 @@ dialog .win{color:var(--accent);font-weight:700;font-size:1.5em}
 </section>
 
 <section id="game" hidden>
-  <div class="tools"><button class="quiet" id="clean">Hide setup</button><button class="quiet" id="full">Full screen</button><span>Space: play or pause · R: reveal · N: next · E: +5 sec</span></div>
+  <div class="tools"><button class="quiet" id="clean">Hide setup</button><button class="quiet" id="full">Full screen</button><span class="keys"><span><kbd>Space</kbd>Play / pause</span><span><kbd>R</kbd>Reveal</span><span><kbd>N</kbd>Next</span><span><kbd>E</kbd>+5 sec</span></span></div>
   <div class="card setup">
   <div class="row"><input id="list" class="grow" placeholder="Paste a Spotify playlist link"><button id="load">Load songs</button></div>
   <p>Pick rounds (none checked means every song):</p>
