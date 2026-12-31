@@ -145,11 +145,17 @@ $("login").onclick = async () => {
 
 async function getToken(params) {
   const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST", body: new URLSearchParams({ client_id: store("cid"), ...params }) });
-  if (!r.ok) { localStorage.removeItem("auth"); throw new Error("Login expired. Reload the page and log in again."); }
+  if (r.status === 400 || r.status === 401) {
+    localStorage.removeItem("auth"); stop();
+    $("game").hidden = true; $("setup").hidden = false;
+    throw new Error("Login expired. Please log in again.");
+  }
+  if (!r.ok) throw new Error("Couldn't reach Spotify. Try again in a moment.");
   const d = await r.json();
   store("auth", { access: d.access_token, refresh: d.refresh_token || params.refresh_token, until: Date.now() + (d.expires_in - 60) * 1000 });
 }
 async function token() {
+  if (!store("auth")) throw new Error("Please log in again.");
   if (Date.now() > store("auth").until) await getToken({ grant_type: "refresh_token", refresh_token: store("auth").refresh });
   return store("auth").access;
 }
@@ -372,7 +378,7 @@ function draw() {
   store("teams", teams);
   $("teams").replaceChildren(...teams.map((t, i) => {
     const row = document.createElement("div"); row.className = "row";
-    const name = Object.assign(document.createElement("input"), { value: t.name, className: "grow", onchange: e => { t.name = e.target.value; draw(); } });
+    const name = Object.assign(document.createElement("input"), { value: t.name, className: "grow", onchange: e => { remember(); t.name = e.target.value; draw(); } });
     const score = Object.assign(document.createElement("b"), { textContent: t.score });
     const btn = (label, fn) => Object.assign(document.createElement("button"), { textContent: label, onclick: () => { remember(); fn(); draw(); } });
     row.append(name, score, btn("+1", () => t.score++), btn("−1", () => t.score--), btn("Remove", () => teams.splice(i, 1)));
@@ -380,7 +386,7 @@ function draw() {
   }));
   $("add").disabled = teams.length >= 10;
 }
-$("add").onclick = () => { teams.push({ name: "Team " + (teams.length + 1), score: 0 }); draw(); };
+$("add").onclick = () => { remember(); teams.push({ name: "Team " + (teams.length + 1), score: 0 }); draw(); };
 $("reset").onclick = () => { remember(); teams.forEach(t => t.score = 0); draw(); };
 
 $("undo").onclick = () => { if (past.length) { teams = JSON.parse(past.pop()); draw(); } };
@@ -399,13 +405,14 @@ $("end").onclick = () => {
 // Start up
 window.onSpotifyWebPlaybackSDKReady = () => {
   player = new Spotify.Player({ name: "Name That Song", getOAuthToken: cb => token().then(cb) });
-  player.addListener("ready", e => { device = e.device_id; say("Player ready."); });
+  player.addListener("ready", e => { device = e.device_id; say("Player ready."); if (!songs.length && store("list")) $("load").click(); });
   player.addListener("not_ready", () => device = null);
   for (const type of ["initialization_error", "authentication_error", "account_error", "playback_error"])
     player.addListener(type, e => { if (!/no list was loaded/i.test(e.message)) say(e.message); });
   // Start the countdown only once sound is actually playing
   player.addListener("player_state_changed", s => {
-    if (!armed || !s || s.paused || s.loading) return;
+    if (!s || s.paused || s.loading) return;
+    if (!armed) { if (!timer) player.pause(); return; }
     armed = false; $("play").textContent = "Listen";
     since = Date.now(); timer = setTimeout(stop, left); bar(left / total, left);
     heard = true; used.add(song.id); store("used", [...used]);
